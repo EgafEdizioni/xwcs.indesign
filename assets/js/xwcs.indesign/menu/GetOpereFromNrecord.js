@@ -20,6 +20,31 @@
     main();
 
     //-----------------------------------------------------------------------------
+    // NUOVA FUNZIONE: controlla se ESISTE GIA' un index marker reale (~I) subito PRIMA
+    // dell'occorrenza trovata. GeneraAncore inserisce il marcatore di apertura appena
+    // prima del testo visibile (e quello di chiusura appena dopo), quindi il marker non
+    // sta MAI dentro al range del testo stesso: va cercato sul carattere adiacente.
+    // Va chiamata PRIMA di avvolgere una occorrenza con i tag {ix}...{#ix}, così se il
+    // rimando esiste già non lo si ritagga e GeneraAncore non lo ricreerà (niente doppioni).
+    function hasExistingIndexMarker(range) {
+        var story = range.parentStory;
+        var startIndex = range.insertionPoints[0].index;
+        if (startIndex <= 0) {
+            return false; //non c'è alcun carattere prima dell'inizio della story
+        }
+        var prevChar = story.characters[startIndex - 1];
+        //salvo lo stato corrente di findGrepPreferences per non rompere il ciclo chiamante
+        var savedFindWhat = app.findGrepPreferences.findWhat;
+        app.findGrepPreferences = null;
+        app.findGrepPreferences.findWhat = "~I"; //Any Index Marker
+        var res = prevChar.findGrep();
+        app.findGrepPreferences = null;
+        //ripristino il findWhat originale per il ciclo di replace in corso
+        app.findGrepPreferences.findWhat = savedFindWhat;
+        return res.length > 0;
+    }
+
+    //-----------------------------------------------------------------------------
     function main() {
         var currDoc = app.activeDocument;
         app.findGrepPreferences = NothingEnum.nothing;
@@ -80,8 +105,18 @@
             }
             app.changeGrepPreferences.changeTo = textTag;
             allFounds = app.activeDocument.findGrep();
+            //NUOVO: calcolo TUTTI gli skip PRIMA di modificare il documento, così gli indici
+            //restano quelli originali e affidabili per ogni occorrenza (niente letture/scritture intrecciate)
+            var skipFlags = [];
+            for (var k = 0; k < allFounds.length; k++) {
+                skipFlags[k] = hasExistingIndexMarker(allFounds[k]);
+            }
             for (var i = 0; i < allFounds.length; i++) {
                 var curFound = allFounds[i];
+                //se questa occorrenza aveva già un index marker reale prima di qualunque modifica, la salto
+                if (skipFlags[i]) {
+                    continue;
+                }
                 curFound.select();
                 app.layoutWindows[0].zoomPercentage = 120;
                 //if (confirm("Vuoi sostituire?", undefined, "Find/Replace")) {
@@ -108,8 +143,17 @@
             }
             app.changeGrepPreferences.changeTo = textTag;
             allFounds = app.activeDocument.findGrep();
+            //NUOVO: calcolo TUTTI gli skip PRIMA di modificare il documento
+            var skipFlags = [];
+            for (var k = 0; k < allFounds.length; k++) {
+                skipFlags[k] = hasExistingIndexMarker(allFounds[k]);
+            }
             for (var i = 0; i < allFounds.length; i++) {
                 var curFound = allFounds[i];
+                //se questa occorrenza aveva già un index marker reale prima di qualunque modifica, la salto
+                if (skipFlags[i]) {
+                    continue;
+                }
                 curFound.select();
                 app.layoutWindows[0].zoomPercentage = 120;
                 //if (confirm("Vuoi sostituire?", undefined, "Find/Replace")) {
@@ -145,8 +189,17 @@
             textTag = textTag.replace("\\)", ")");
             app.changeGrepPreferences.changeTo = textTag;
             allFounds = app.activeDocument.findGrep();
+            //NUOVO: calcolo TUTTI gli skip PRIMA di modificare il documento
+            var skipFlags = [];
+            for (var k = 0; k < allFounds.length; k++) {
+                skipFlags[k] = hasExistingIndexMarker(allFounds[k]);
+            }
             for (var i = 0; i < allFounds.length; i++) {
                 var curFound = allFounds[i];
+                //se questa occorrenza aveva già un index marker reale prima di qualunque modifica, la salto
+                if (skipFlags[i]) {
+                    continue;
+                }
                 curFound.select();
                 app.layoutWindows[0].zoomPercentage = 120;
                 //if (confirm("Vuoi sostituire?", undefined, "Find/Replace")) {
@@ -197,81 +250,83 @@
         f.close();
     }
 
-    function GeneraAncore(doc, tag_apri_ancora, tag_chiudi_ancora) {
-        doc.textPreferences.typographersQuotes = false; //Metto false il flag "Usa virgolette tipografiche"
-        //cerco le ancore
-        app.findGrepPreferences = null;
-        app.findChangeGrepOptions.includeFootnotes = true;
-        //in teoira se i tag di apertura o chiusura contengono dei caratteri speciali di regex potrebbe essere un problema, ma non dsovrebbe capitare
-        app.findGrepPreferences.findWhat = tag_apri_ancora + '.+?' + tag_chiudi_ancora;
-        var fgraw = doc.findGrep(true);
-        //$.writeln("Trovati " + fgraw.length + " elementi");
-        //se non trovo niente non faccio niente
-        if (fgraw.length>0) {
-            //creo un frame per crearci dentro le pageerferences (poi lo cancellerò alla fine)
-            //creando un frame vuoto aggiro tutti i problemi di posizionamento del pagereference in casi di presenza di tabelle
-            //che con il metodo move non sembrano esserci mentre ci sono aggiungendo la pagereference direttamente nel posto finale
-            var newFrame = doc.pages[0].textFrames.add();
-            if(doc.indexes.length==0) {
-                    doc.indexes.Add();
-            }
-            Le = fgraw.length;
-            var w_prog = new Window('palette', 'Creating topics');
-            w_prog.pbar = w_prog.add('progressbar', [0, 0, 300, 20], 0, Le);
-            w_prog.show();
-
-            var MARCATORE_ANCORA_XW = "<?xw-a ";
-            var MARCATORE_CHIUDI_ANCORA_XW = "?>";
-            var MARCATORE_FINE_ANCORA_XW = MARCATORE_ANCORA_XW +"off" + MARCATORE_CHIUDI_ANCORA_XW;
-
-            for(indexancora=0;indexancora<fgraw.length;indexancora++) {
-                w_prog.pbar.value = indexancora+1;
-                w_prog.update();
-                var found = fgraw[indexancora];
-                $.writeln("" + fgraw[indexancora].contents);
-                //leggo il contenuto dell'ancora trovata e tolgo i delimitatori di apertura e chiusura
-                var tag = "" + found.contents.substring(tag_apri_ancora.length);
-                tag = tag.substring(0, tag.length - tag_chiudi_ancora.length).replace(/(^ +)|( $)/g, "");
-                //se il testo non contiene già i marcatori di ancora xw li aggiungo io
-                if(tag.indexOf(MARCATORE_ANCORA_XW)!=0)
-                {
-                    tag = MARCATORE_ANCORA_XW + tag;
-                }
-                if (tag.indexOf(MARCATORE_CHIUDI_ANCORA_XW)!=tag.length-MARCATORE_CHIUDI_ANCORA_XW.length)
-                {
-                    tag = tag + MARCATORE_CHIUDI_ANCORA_XW;
-                }
-                //creo la voce d'indice
-                var topic = doc.indexes[0].topics.add(tag);
-                //svuoto il contenuto del frame dove creerò la pagereference (non necessario in teoria), poer poi spostarla nel posto giusto
-                newFrame.texts.firstItem().contents = "";
-                //creo la pagereference nel frame
-                var p_ref = topic.pageReferences.add(newFrame.texts[0].insertionPoints[0], PageReferenceType.CURRENT_PAGE);
-                //per far mantenere all'ancora lo stile di carattere del testo che andrà a circondare gestisco lo spostamento della pagereference
-                //in modo diverso se sono in un'ancora di apertura o chiusura e di conseguenza anche per gestire diversamente l'eliminazione 
-                //del testo precedentemente trovato
-                if (tag == MARCATORE_FINE_ANCORA_XW)
-                {
-                    //l'ancora di chiusura la inserisco prima del testo trovato
-                    var insertionpoint= found.insertionPoints[0];
-                    newFrame.characters.firstItem().move(LocationOptions.BEFORE, insertionpoint);
-                    found.contents="";
-                } else
-                {
-                    //l'ancora di apertura la inserisco dopo il testo trovato
-                    var insertionpoint= found.insertionPoints[-1];
-                    newFrame.characters.firstItem().move(LocationOptions.AFTER, insertionpoint);
-                    //se pulissi tutto il contents direttamente (come faccio con la chiusura) eliminerei anche la pagereference appena creats
-                    found.parentStory.texts.itemByRange(found.insertionPoints[0], found.insertionPoints[-1]).contents="";
-                }
-                $.writeln("" + tag);
-            }
-            //elimino il frame di appoggio
-            newFrame.remove();
-            app.findGrepPreferences = null;
-            w_prog.close();
+function GeneraAncore(doc, tag_apri_ancora, tag_chiudi_ancora) {
+    doc.textPreferences.typographersQuotes = false; //Metto false il flag "Usa virgolette tipografiche"
+    //cerco le ancore
+    app.findGrepPreferences = null;
+    app.findChangeGrepOptions.includeFootnotes = true;
+    //in teoira se i tag di apertura o chiusura contengono dei caratteri speciali di regex potrebbe essere un problema, ma non dsovrebbe capitare
+    app.findGrepPreferences.findWhat = tag_apri_ancora + '.+?' + tag_chiudi_ancora;
+    var fgraw = doc.findGrep(true);
+    //$.writeln("Trovati " + fgraw.length + " elementi");
+    //se non trovo niente non faccio niente
+    if (fgraw.length>0) {
+        //creo un frame per crearci dentro le pageerferences (poi lo cancellerò alla fine)
+        //creando un frame vuoto aggiro tutti i problemi di posizionamento del pagereference in casi di presenza di tabelle
+        //che con il metodo move non sembrano esserci mentre ci sono aggiungendo la pagereference direttamente nel posto finale
+        var newFrame = doc.pages[0].textFrames.add();
+        if(doc.indexes.length==0) {
+                doc.indexes.Add();
         }
+        Le = fgraw.length;
+        var w_prog = new Window('palette', 'Creating topics');
+        w_prog.pbar = w_prog.add('progressbar', [0, 0, 300, 20], 0, Le);
+        w_prog.show();
+
+        var MARCATORE_ANCORA_XW = "<?xw-a ";
+        var MARCATORE_CHIUDI_ANCORA_XW = "?>";
+        var MARCATORE_FINE_ANCORA_XW = MARCATORE_ANCORA_XW +"off" + MARCATORE_CHIUDI_ANCORA_XW;
+
+        for(indexancora=0;indexancora<fgraw.length;indexancora++) {
+            w_prog.pbar.value = indexancora+1;
+            w_prog.update();
+            var found = fgraw[indexancora];
+            $.writeln("" + found.contents);
+
+            //leggo il contenuto dell'ancora trovata e tolgo i delimitatori di apertura e chiusura
+            var tag = "" + found.contents.substring(tag_apri_ancora.length);
+            tag = tag.substring(0, tag.length - tag_chiudi_ancora.length).replace(/(^ +)|( $)/g, "");
+            //se il testo non contiene già i marcatori di ancora xw li aggiungo io
+            if(tag.indexOf(MARCATORE_ANCORA_XW)!=0)
+            {
+                tag = MARCATORE_ANCORA_XW + tag;
+            }
+            if (tag.indexOf(MARCATORE_CHIUDI_ANCORA_XW)!=tag.length-MARCATORE_CHIUDI_ANCORA_XW.length)
+            {
+                tag = tag + MARCATORE_CHIUDI_ANCORA_XW;
+            }
+            //creo la voce d'indice
+            var topic = doc.indexes[0].topics.add(tag);
+            //svuoto il contenuto del frame dove creerò la pagereference (non necessario in teoria), poer poi spostarla nel posto giusto
+            newFrame.texts.firstItem().contents = "";
+            //creo la pagereference nel frame
+            var p_ref = topic.pageReferences.add(newFrame.texts[0].insertionPoints[0], PageReferenceType.CURRENT_PAGE);
+            //per far mantenere all'ancora lo stile di carattere del testo che andrà a circondare gestisco lo spostamento della pagereference
+            //in modo diverso se sono in un'ancora di apertura o chiusura e di conseguenza anche per gestire diversamente l'eliminazione 
+            //del testo precedentemente trovato
+            if (tag == MARCATORE_FINE_ANCORA_XW)
+            {
+                //l'ancora di chiusura la inserisco prima del testo trovato
+                var insertionpoint= found.insertionPoints[0];
+                newFrame.characters.firstItem().move(LocationOptions.BEFORE, insertionpoint);
+                found.contents="";
+            } else
+            {
+                //l'ancora di apertura la inserisco dopo il testo trovato
+                var insertionpoint= found.insertionPoints[-1];
+                newFrame.characters.firstItem().move(LocationOptions.AFTER, insertionpoint);
+                //se pulissi tutto il contents direttamente (come faccio con la chiusura) eliminerei anche la pagereference appena creats
+                found.parentStory.texts.itemByRange(found.insertionPoints[0], found.insertionPoints[-1]).contents="";
+            }
+            $.writeln("" + tag);
+        }
+        //elimino il frame di appoggio
+        newFrame.remove();
+        app.findGrepPreferences = null;
+        w_prog.close();
     }
+}
+
     function read_history() {
         var f = File(scriptName().replace(/\.js.*$/, '.txt'));
         var o = {
