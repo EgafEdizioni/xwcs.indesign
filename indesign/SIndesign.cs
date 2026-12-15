@@ -443,7 +443,7 @@ namespace xwcs.indesign
 
                 var ret = a.DoScript(
                     string.Format(@"
-                        #target 'indesign-17';
+                        #target 'indesign';
                         #targetengine 'MB_BridgeRTF';
                         {0}", script),
                     global::InDesign.idScriptLanguage.idJavascript,
@@ -506,25 +506,41 @@ namespace xwcs.indesign
 
 
             // recreate
-            String indesignID = "InDesign.Application.2022";
-            /**
-             * InDesign.Application.2022
-             * InDesign.Application.2020
-             * InDesign.Application.CC.2019
-             * InDesign.Application.CC.2018
-             * InDesign.Application
-             */
+            // ProgID di InDesign: si prova prima quello eventualmente configurato in
+            // Indesign/ProgID, poi le versioni note dalla più recente; il primo registrato vince.
+            // InDesign 2027 = Version 22.0 (ProgID InDesign.Application.2027)
+            List<String> indesignIDs = new List<String>();
+            String cfgID = getCfgParam("Indesign/ProgID", "");
+            if (!String.IsNullOrWhiteSpace(cfgID)) indesignIDs.Add(cfgID.Trim());
+            indesignIDs.AddRange(new String[] {
+                "InDesign.Application.2027",
+                "InDesign.Application.2026",
+                "InDesign.Application.2022",
+                "InDesign.Application.2020",
+                "InDesign.Application.CC.2019",
+                "InDesign.Application.CC.2018",
+                "InDesign.Application"
+            });
 
-            Type type;
-            try
+            Type type = null;
+            foreach (String indesignID in indesignIDs)
             {
-                type = Type.GetTypeFromProgID(indesignID, true);
-
+                try
+                {
+                    type = Type.GetTypeFromProgID(indesignID, true);
+                    _logger.Debug($"SIndesign.ResetApp uso {indesignID}");
+                    break;
+                }
+                catch (Exception ex1)
+                {
+                    _logger.Debug($"SIndesign.ResetApp {indesignID} err: {ex1.Message}");
+                    type = null;
+                }
             }
-            catch (Exception ex1)
+
+            if (type == null)
             {
-                _logger.Debug($"SIndesign.ResetApp {indesignID} err: {ex1.Message}");
-                type = null;
+                throw new ApplicationException($"InDesign non trovato: nessuno di questi ProgID è registrato: {String.Join(", ", indesignIDs)}");
             }
 
             _app = (_Application)Activator.CreateInstance(type, true);

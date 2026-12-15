@@ -7,7 +7,7 @@ PAUSE
 GOTO:EOF
 
 :inizio
-SET DEST=%userDIR%\Adobe\InDesign\Version 14.0\it_IT\Scripts\Scripts Panel
+SET DEST=%userDIR%\Adobe\InDesign\Version 22.0\it_IT\Scripts\Scripts Panel
 
 if NOT EXIST "%DEST%\js" MKDIR "%DEST%\js"
 start "" "%DEST%\js"
@@ -24,5 +24,5 @@ rem %cd% is available either to a batch file or at the command prompt and expand
 rem %~dp0 is only available within a batch file and expands to the drive letter and path in which that batch file is located (which cannot change). It is obtained from %0 which is the batch file's name.
 
 CD C:\ProgramData\EgafBOiter\assets\js
-if NOT EXIST "C:\Program Files\Adobe\Adobe InDesign CC 2019\Scripts\Scripts Panel\MB_BridgeRTF" mklink "C:\Program Files\Adobe\Adobe InDesign CC 2019\Scripts\Scripts Panel\MB_BridgeRTF" "C:\ProgramData\EgafBOiter\assets\js\MB_BridgeRTF" /D
+if NOT EXIST "C:\Program Files\Adobe\Adobe InDesign 2027\Scripts\Scripts Panel\MB_BridgeRTF" mklink "C:\Program Files\Adobe\Adobe InDesign 2027\Scripts\Scripts Panel\MB_BridgeRTF" "C:\ProgramData\EgafBOiter\assets\js\MB_BridgeRTF" /D
 

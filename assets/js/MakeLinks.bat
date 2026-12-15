@@ -1,5 +1,5 @@
 @echo off
-SET DEST=%appdata%\Adobe\InDesign\Version 14.0\it_IT\Scripts\Scripts Panel
+SET DEST=%appdata%\Adobe\InDesign\Version 22.0\it_IT\Scripts\Scripts Panel
 
 if NOT EXIST "%DEST%\js" MKDIR "%DEST%\js"
 
